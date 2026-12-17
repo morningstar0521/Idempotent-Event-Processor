@@ -10,6 +10,9 @@ A production-style TypeScript backend for payment events. PostgreSQL is the sour
 
 > **At-least-once delivery with idempotent processing.** Each unique idempotency key produces at most one business effect.
 
+**Used by:** [Tripwire](https://github.com/morningstar0521/tripwire), my real-time fraud-scoring service, which consumes
+this processor's fan-out stream from the pinned `v1.2` image ([how it uses it](#who-uses-the-fan-out-stream)).
+
 ## Live Demo (Azure)
 
 Base URL: **https://idempotent-ep.indiasouthcentral.cloudapp.azure.com**
@@ -198,6 +201,19 @@ Optional fan-out stream for downstream subscribers (v1.1). It is off by default.
   rebuilds them from Postgres together with `events:stream`, so subscribers recover too. Delayed retries and DLQ
   replays do not fan out: they are re-processing, not lost deliveries.
 - Delivery is at-least-once. A relay crash after `EXEC` but before the outbox commit republishes the event, and the sweeper re-sends stuck events, so subscribers must dedupe on `event_id`.
+
+### Who uses the fan-out stream
+
+[Tripwire](https://github.com/morningstar0521/tripwire) scores every `payment.captured` event for fraud risk with a
+LightGBM model. Its scorer reads `events:fanout` with its own consumer group and writes exactly one score per event
+and model version. It pulls this processor as a pinned image; this repo contains no Tripwire-specific code.
+
+Two releases came from what Tripwire needed:
+- **v1.1 (fan-out stream):** workers `XACK` + `XDEL` `events:stream` and the invariants require it to drain to zero,
+  so a second consumer group there was impossible. The fan-out stream gives subscribers their own copy.
+- **v1.2 (sweeper fan-out):** building Tripwire exposed that events the sweeper rebuilt after a Redis wipe went to
+  `events:stream` only and never reached subscribers. With the fix, Tripwire's wipe check (two Redis wipes, 1,000
+  events) scores every event exactly once.
 
 ## Quick start
 
