@@ -23,6 +23,24 @@ export interface FanoutOptions {
   maxlen: number;
 }
 
+/** XADD one event to events:stream, plus the fan-out stream in the same MULTI when it is set. Used by the relay
+ * and the sweeper, so a subscriber on the fan-out stream sees every delivery the workers see (at-least-once). */
+export async function publishEvent(redisClient: Redis, eventId: string, type: string, fanout: FanoutOptions): Promise<void> {
+  if (!fanout.stream) {
+    await redisClient.xadd(STREAM, '*', 'event_id', eventId, 'type', type);
+    return;
+  }
+  // Both XADDs go in one MULTI. Never XDEL the fan-out stream; retention is MAXLEN ~ only.
+  const results = await redisClient
+    .multi()
+    .xadd(STREAM, '*', 'event_id', eventId, 'type', type)
+    .xadd(fanout.stream, 'MAXLEN', '~', String(fanout.maxlen), '*', 'event_id', eventId, 'type', type)
+    .exec();
+  if (results === null) throw new Error('fan-out MULTI was aborted');
+  const failed = results.find(([error]) => error !== null);
+  if (failed) throw failed[0];
+}
+
 export async function publishBatch(
   client: PoolClient,
   redisClient: Redis,
@@ -43,19 +61,7 @@ export async function publishBatch(
   if (rows.rowCount === 0) return 0;
 
   for (const row of rows.rows) {
-    if (fanout.stream) {
-      // Both XADDs go in one MULTI. Never XDEL the fan-out stream; retention is MAXLEN ~ only.
-      const results = await redisClient
-        .multi()
-        .xadd(STREAM, '*', 'event_id', row.event_id, 'type', row.type)
-        .xadd(fanout.stream, 'MAXLEN', '~', String(fanout.maxlen), '*', 'event_id', row.event_id, 'type', row.type)
-        .exec();
-      if (results === null) throw new Error('fan-out MULTI was aborted');
-      const failed = results.find(([error]) => error !== null);
-      if (failed) throw failed[0];
-    } else {
-      await redisClient.xadd(STREAM, '*', 'event_id', row.event_id, 'type', row.type);
-    }
+    await publishEvent(redisClient, row.event_id, row.type, fanout);
     crashAfterRelayXadd();
   }
 

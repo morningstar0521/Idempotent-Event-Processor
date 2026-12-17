@@ -4,18 +4,24 @@ import { pool } from '../shared/db.js';
 import { logger } from '../shared/logger.js';
 import { sweeperRequeued } from '../shared/metrics.js';
 import { redis } from '../shared/redis.js';
+import { publishEvent, type FanoutOptions } from './relay.js';
 
-const STREAM = 'events:stream';
 const ADVISORY_LOCK = 7001;
 
 export interface SweeperDependencies {
   redisClient?: Redis;
   poolClient?: typeof pool;
+  fanoutStream?: string;
+  fanoutMaxlen?: number;
 }
 
 export async function sweepOnce(dependencies: SweeperDependencies = {}): Promise<number> {
   const redisClient = dependencies.redisClient ?? redis;
   const poolClient = dependencies.poolClient ?? pool;
+  const fanout: FanoutOptions = {
+    stream: 'fanoutStream' in dependencies ? dependencies.fanoutStream : config.FANOUT_STREAM,
+    maxlen: dependencies.fanoutMaxlen ?? config.FANOUT_MAXLEN,
+  };
   const client = await poolClient.connect();
   let acquired = false;
   try {
@@ -41,7 +47,7 @@ export async function sweepOnce(dependencies: SweeperDependencies = {}): Promise
 
     for (const row of rows.rows) {
       try {
-        await redisClient.xadd(STREAM, '*', 'event_id', row.id, 'type', row.type);
+        await publishEvent(redisClient, row.id, row.type, fanout);
         sweeperRequeued.inc();
       } catch (error) {
         logger.error({ err: error, event_id: row.id }, 'sweeper requeue failed');

@@ -65,14 +65,39 @@ describe.sequential('relay fan-out', () => {
     expect(await testRedis.exists(fanout)).toBe(0);
   });
 
-  it('I-FAN-3 does not fan out sweeper re-deliveries', async () => {
+  it('I-FAN-3 sweeper re-deliveries go to both streams when the fan-out stream is set', async () => {
     await testQuery(
       `INSERT INTO events (idempotency_key, type, payload, payload_hash, updated_at)
        VALUES ('fanout-sweep-1', 'payment.captured', '{}', 'fanout-sweep-hash-1', now() - interval '5 minutes')`,
     );
-    expect(await sweepOnce({ redisClient: testRedis, poolClient: testPool })).toBe(1);
+    expect(await sweepOnce({ redisClient: testRedis, poolClient: testPool, fanoutStream: fanout })).toBe(1);
+    expect(await testRedis.xlen(stream)).toBe(1);
+    expect(await testRedis.xlen(fanout)).toBe(1);
+    expect(await fields(fanout)).toEqual(await fields(stream));
+  });
+
+  it('I-FAN-5 sweeper does not create the fan-out stream when it is unset', async () => {
+    await testQuery(
+      `INSERT INTO events (idempotency_key, type, payload, payload_hash, updated_at)
+       VALUES ('fanout-sweep-2', 'payment.captured', '{}', 'fanout-sweep-hash-2', now() - interval '5 minutes')`,
+    );
+    expect(await sweepOnce({ redisClient: testRedis, poolClient: testPool, fanoutStream: undefined })).toBe(1);
     expect(await testRedis.xlen(stream)).toBe(1);
     expect(await testRedis.exists(fanout)).toBe(0);
+  });
+
+  it('I-FAN-6 after a Redis wipe the sweeper rebuilds the fan-out stream from Postgres', async () => {
+    await seed(20);
+    let published = 0;
+    while (published < 20) {
+      published += await pollOnce({ redisClient: testRedis, withTxFn: testWithTx, batchSize: 50, fanoutStream: fanout });
+    }
+    await testRedis.flushdb();
+    await testQuery("UPDATE events SET updated_at = now() - interval '5 minutes'");
+    expect(await sweepOnce({ redisClient: testRedis, poolClient: testPool, fanoutStream: fanout })).toBe(20);
+    expect(await testRedis.xlen(fanout)).toBe(20);
+    const ids = (await testQuery<{ id: string }>('SELECT id FROM events ORDER BY id')).rows.map((row) => row.id).sort();
+    expect((await fields(fanout)).map((values) => values[1]).sort()).toEqual(ids);
   });
 
   it('I-FAN-4 republishes to both streams after a crash following the MULTI (at-least-once)', async () => {
