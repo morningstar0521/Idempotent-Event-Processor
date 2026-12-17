@@ -146,6 +146,9 @@ Each decision is final for v1. If a decision needs reconsideration, record the i
 
 ### D31. Deploy: Docker Compose on one EC2 instance with Caddy for HTTPS (stretch)
 - Why: it reuses the QuickPark deployment know-how and shows a real running system. It is first in the cut order (PRD section 12), so the project is complete without it.
+- Update (Dec 2026): moved from EC2 to an Azure for Students VM (Standard_B2ats_v2, 1 GiB, India South Central) with
+  the same Compose stack, Caddy, and `docker-compose.azure.yml` for the memory limits; a 2 GiB swap file covers the
+  image build. Same rules: only 80 and 443 public, `/metrics` hidden, non-default secrets in `.env` on the VM only.
 
 ### D32. Workers recreate the Redis consumer group after `NOGROUP`
 - Why: `FLUSHALL` or Redis loss can remove both `events:stream` and the `workers` consumer group. A worker that receives `NOGROUP` recreates `events:stream` and `workers` with `XGROUP CREATE ... MKSTREAM`, then resumes `XREADGROUP`.

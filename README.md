@@ -10,9 +10,13 @@ A production-style TypeScript backend for payment events. PostgreSQL is the sour
 
 > **At-least-once delivery with idempotent processing.** Each unique idempotency key produces at most one business effect.
 
-## Live Demo (AWS EC2)
+## Live Demo (Azure)
 
-Base URL: **https://13.202.192.20.sslip.io**
+Base URL: **https://idempotent-ep.indiasouthcentral.cloudapp.azure.com**
+
+One Azure VM (Standard_B2ats_v2: 2 vCPU, 1 GiB RAM, India South Central) running the same Docker Compose stack with
+Caddy for HTTPS and the low-memory override (`docker-compose.azure.yml`). Only ports 80 and 443 are public;
+`/metrics` is not exposed.
 
 Test the duplicate-blocking guarantee directly from your terminal:
 
@@ -20,21 +24,21 @@ Test the duplicate-blocking guarantee directly from your terminal:
 DEMO_KEY="demo-$(date +%s)"
 
 # 1. First request: 202 Accepted (Event created)
-curl -s -X POST https://13.202.192.20.sslip.io/v1/events \
+curl -s -X POST https://idempotent-ep.indiasouthcentral.cloudapp.azure.com/v1/events \
   -H 'X-API-Key: portfolio-demo-key-123' \
   -H "Idempotency-Key: $DEMO_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"type":"payment.captured","payload":{"merchant_id":"m_1","amount_minor":50000,"currency":"INR","payment_id":"p1"}}'
 
 # 2. Same key, same body: 200 OK (duplicate: true, no double payment)
-curl -s -X POST https://13.202.192.20.sslip.io/v1/events \
+curl -s -X POST https://idempotent-ep.indiasouthcentral.cloudapp.azure.com/v1/events \
   -H 'X-API-Key: portfolio-demo-key-123' \
   -H "Idempotency-Key: $DEMO_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"type":"payment.captured","payload":{"merchant_id":"m_1","amount_minor":50000,"currency":"INR","payment_id":"p1"}}'
 
 # 3. Same key, different body: 422 IDEMPOTENCY_KEY_REUSED
-curl -s -X POST https://13.202.192.20.sslip.io/v1/events \
+curl -s -X POST https://idempotent-ep.indiasouthcentral.cloudapp.azure.com/v1/events \
   -H 'X-API-Key: portfolio-demo-key-123' \
   -H "Idempotency-Key: $DEMO_KEY" \
   -H 'Content-Type: application/json' \
