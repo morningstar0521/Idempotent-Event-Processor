@@ -7,6 +7,10 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   METRICS_PORT: z.coerce.number().int().positive().default(9101),
   API_KEY: z.string().min(1).default('change-me'),
+  // Per-client requests per minute on /v1 (0 = off, the default). TRUST_PROXY = proxy hops in front of the API
+  // (1 behind Caddy) so the client IP comes from X-Forwarded-For.
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().nonnegative().default(0),
+  TRUST_PROXY: z.coerce.number().int().nonnegative().default(0),
   DATABASE_URL: z.string().url().default('postgres://postgres:postgres@localhost:5432/events'),
   TEST_DATABASE_URL: z.string().url().default('postgres://postgres:postgres@localhost:5432/events_test'),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),

@@ -44,6 +44,8 @@ services:
       CMD: api
       NODE_ENV: development
       API_KEY: ${API_KEY:-change-me}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/events
       REDIS_URL: redis://redis:6379
       PORT: 3000

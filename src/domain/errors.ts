@@ -50,6 +50,12 @@ export class IdempotencyKeyReusedError extends ApiError {
   }
 }
 
+export class RateLimitedError extends ApiError {
+  constructor() {
+    super(429, 'RATE_LIMITED', 'Too many requests, retry after the Retry-After seconds');
+  }
+}
+
 export class UnavailableError extends ApiError {
   constructor() {
     super(503, 'UNAVAILABLE', 'Database is unavailable');

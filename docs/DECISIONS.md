@@ -184,3 +184,11 @@ Use these defaults. They are small and do not change any decision above.
 - Idempotency keys are never deleted in v1.
 - The side effect here is a database write, so it can join the transaction. A real external call (a bank API) cannot join it. That case needs the external system to accept an idempotency key too. State this when asked "what if the effect is not in your database".
 - Numbers in `docs/RESULTS.md` are from one machine and are not a capacity claim.
+
+### D34. Optional per-client rate limit on `/v1`, in process memory (v1.3)
+- Why: the public demo publishes its API key, so anyone can post events to a 1 GiB VM. A fixed one-minute window per
+  client IP (429 + `Retry-After`) keeps it responsive. It is off by default so local runs, CI, load and chaos
+  results are unchanged. In-process counters need no new dependency and no Redis round trip; the trade-off is that
+  several API replicas would each count separately. `TRUST_PROXY=1` is required behind Caddy, otherwise every
+  client shares the proxy's IP.
+

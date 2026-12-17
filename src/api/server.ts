@@ -5,6 +5,8 @@ import { query } from '../shared/db.js';
 import { metricsContent } from '../shared/metrics.js';
 import { redis } from '../shared/redis.js';
 import { requireApiKey } from './middleware/auth.js';
+import { rateLimit } from './middleware/rate-limit.js';
+import { config } from '../shared/config.js';
 import { errorHandler } from './middleware/errors.js';
 import { requestLogging } from './middleware/request-logging.js';
 import { registerEventRoutes, type EventRouteOptions } from './routes/events.js';
@@ -14,6 +16,7 @@ export type ServerOptions = EventRouteOptions & AdminRouteOptions & { redisClien
 
 export function createApp(options: ServerOptions = {}) {
   const app = express();
+  app.set('trust proxy', config.TRUST_PROXY);
   const queryFn = options.queryFn ?? query;
   const redisClient = options.redisClient ?? redis;
   app.use(requestLogging);
@@ -42,6 +45,7 @@ export function createApp(options: ServerOptions = {}) {
     response.type('text/plain').send(await metricsContent());
   });
   const v1 = express.Router();
+  v1.use(rateLimit());
   v1.use(requireApiKey);
   registerEventRoutes(v1, options);
   registerAdminRoutes(v1, options);

@@ -16,7 +16,8 @@ Base URL: **https://idempotent-ep.indiasouthcentral.cloudapp.azure.com**
 
 One Azure VM (Standard_B2ats_v2: 2 vCPU, 1 GiB RAM, India South Central) running the same Docker Compose stack with
 Caddy for HTTPS and the low-memory override (`docker-compose.azure.yml`). Only ports 80 and 443 are public;
-`/metrics` is not exposed.
+`/metrics` is not exposed. The demo key is public on purpose, so `/v1` is rate-limited to 60 requests per minute
+per client IP (`429 RATE_LIMITED` with `Retry-After`).
 
 Test the duplicate-blocking guarantee directly from your terminal:
 
@@ -166,6 +167,20 @@ The 500 req/s figure is the offered load, not the system ceiling. The k6 harness
 On the same-key storm, p95 measured 1,066.52 ms. That is not a system latency figure. It is PostgreSQL serializing 1,000 concurrent `INSERT ... ON CONFLICT` attempts on a single unique index entry - deliberately pathological, validating duplicate-blocking under extreme contention. See [docs/RESULTS.md](docs/RESULTS.md) for the full note.
 
 One machine, not a capacity claim. Reproduce with `pnpm load`.
+
+## Optional rate limit (v1.3)
+
+Off by default, so every result above was measured without it.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `RATE_LIMIT_PER_MIN` | `0` (off) | Requests per minute per client IP on `/v1/*` (fixed one-minute window). Over the limit: `429 RATE_LIMITED` with `Retry-After` in seconds. `/health` and `/ready` are never limited. |
+| `TRUST_PROXY` | `0` | Proxy hops in front of the API. Set `1` behind Caddy so the client IP comes from `X-Forwarded-For`; with `0` behind a proxy every client would share one counter. |
+
+- The check runs before API-key auth, so it also slows down key guessing.
+- A rejected request has no effect, and retrying it later with the same `Idempotency-Key` is safe.
+- Counters live in the API process: correct for one API instance. With several API replicas each counts separately
+  (a shared limit would need Redis).
 
 ## Optional fan-out stream (v1.1, sweeper in v1.2)
 
